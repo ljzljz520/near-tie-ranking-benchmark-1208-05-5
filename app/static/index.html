@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>近似同分藏品检索评测台</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <img class="brand-mark" src="/static/favicon.svg" alt="盏">
+    <div class="brand-text">
+      <h1>近似同分藏品检索评测台</h1>
+      <p class="subtitle">Near-Tie Collectible Retrieval Bench · 10,000 件候选 · 110 组受控对决 · 高精度参考评分 vs 混批实算名次</p>
+    </div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="chip-engine">内核加载中…</span>
+    <span class="chip chip-qps" id="chip-qps">四核目标 ≥120 QPS</span>
+    <span class="chip chip-mem" id="chip-mem">驻留上限 420 MiB</span>
+    <span class="chip chip-clock" id="chip-clock"></span>
+  </div>
+</header>
+
+<section class="deck card">
+  <div class="deck-grid">
+    <div class="field field-conc">
+      <label for="inp-conc">并发人数 <b id="lbl-conc">4</b></label>
+      <input type="range" id="inp-conc" min="1" max="12" value="4" step="1">
+      <div class="range-ticks"><span>1</span><span>4</span><span>8</span><span>12</span></div>
+    </div>
+    <div class="field">
+      <label for="sel-order">批序方式</label>
+      <select id="sel-order">
+        <option value="normal">混批原序（探针均匀穿插）</option>
+        <option value="head_tail_swap">批首批尾交换后开批</option>
+        <option value="shuffle">随机混批（固定种子）</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="sel-batch">批次规模</label>
+      <select id="sel-batch">
+        <option value="128">128 条查询</option>
+        <option value="256" selected>256 条查询</option>
+        <option value="512">512 条查询</option>
+        <option value="1024">1024 条查询</option>
+        <option value="2048">2048 条（便于运行中交换）</option>
+        <option value="4096">4096 条查询</option>
+      </select>
+    </div>
+    <div class="field field-seed">
+      <label for="inp-seed">随机种子</label>
+      <input type="number" id="inp-seed" value="20261209">
+    </div>
+    <div class="field field-actions">
+      <button id="btn-run" class="btn btn-primary">▶ 运行混批评测</button>
+      <button id="btn-swap" class="btn btn-warn" disabled>⇄ 运行中交换批首/批尾</button>
+      <button id="btn-bench" class="btn btn-ghost">⚡ 四核性能压测</button>
+    </div>
+  </div>
+  <div class="progress-row">
+    <div class="progress"><i id="progress-fill"></i></div>
+    <span id="progress-text" class="progress-text">就绪：选择左侧案例，调整并发与批序后运行混批</span>
+  </div>
+  <div id="swap-toast" class="swap-toast" hidden></div>
+</section>
+
+<main class="layout">
+  <aside class="case-rail card">
+    <div class="rail-head">
+      <h2>评测案例</h2>
+      <div class="filter-btns" id="filter-btns">
+        <button data-filter="all" class="active">全部 <em id="cnt-all">110</em></button>
+        <button data-filter="decisive">分差 <em id="cnt-decisive">100</em></button>
+        <button data-filter="tie">等分 <em id="cnt-tie">10</em></button>
+        <button data-filter="cup">瓷盏</button>
+      </div>
+      <input id="case-search" class="search" placeholder="搜索名称 / 藏号 / 编号">
+    </div>
+    <ul class="case-list" id="case-list"></ul>
+  </aside>
+
+  <section class="stage">
+    <div class="card case-head" id="case-head"></div>
+    <div class="duel" id="duel"></div>
+
+    <div class="card score-card">
+      <div class="card-title">
+        <h2>逐条高精度参考评分</h2>
+        <span class="hint">float64 参考分（12 位小数） · 对照 C 内核 float32 实算分</span>
+      </div>
+      <div class="table-wrap">
+        <table class="score-table" id="score-table"></table>
+      </div>
+      <div id="verdict" class="verdict"></div>
+    </div>
+
+    <div class="boards">
+      <div class="card board">
+        <div class="card-title"><h2>高精度参考榜 Top 10</h2><span class="tag tag-ref">float64 参考名次</span></div>
+        <div class="table-wrap"><table class="rank-table" id="ref-table"></table></div>
+      </div>
+      <div class="card board">
+        <div class="card-title"><h2>混批引擎榜 Top 10</h2><span class="tag tag-eng" id="eng-run-tag">尚未运行</span></div>
+        <div class="table-wrap"><table class="rank-table" id="eng-table"></table></div>
+      </div>
+    </div>
+
+    <div class="card compare-card">
+      <div class="card-title compare-title">
+        <h2>运行对比</h2>
+        <div class="cmp-pickers">
+          <label class="cmp-label">A
+            <select id="cmp-a"></select>
+          </label>
+          <span class="vs">vs</span>
+          <label class="cmp-label">B
+            <select id="cmp-b"></select>
+          </label>
+          <button id="btn-cmp-refresh" class="btn btn-mini">刷新</button>
+        </div>
+      </div>
+      <div id="compare-body" class="compare-body">
+        <p class="empty-hint">完成两次以上运行后，可在此对比不同并发人数 / 批序下的名次、判定与吞吐。</p>
+      </div>
+    </div>
+  </section>
+
+  <aside class="right-rail">
+    <div class="card audit-card">
+      <div class="card-title"><h2>不变量审计</h2></div>
+      <ul class="audit-list" id="audit-list"></ul>
+    </div>
+    <div class="card perf-card">
+      <div class="card-title"><h2>性能与驻留</h2><button id="btn-scan" class="btn btn-mini">并发扫描 1/2/4/8</button></div>
+      <div id="perf-body" class="perf-body">
+        <p class="empty-hint">点击「四核性能压测」测量绑定 4 核、4 并发下对 10,000 件候选的查询吞吐与峰值驻留。</p>
+      </div>
+      <div id="qps-chart" class="qps-chart"></div>
+    </div>
+    <div class="card runs-card">
+      <div class="card-title"><h2>运行记录</h2><span class="hint">点击查看该次运行</span></div>
+      <ul class="run-history" id="run-history"></ul>
+    </div>
+  </aside>
+</main>
+
+<footer class="footer">
+  确定性合成藏品向量（seed 20261209，D=256）：100 对有明确分差样本（含 Δ=0.0003 龙泉粉青/梅子青双盏）· 10 对完全等分样本按公开藏号升序 · 原生 C 检索内核经 ctypes 调用，服务端仅用 Python 标准库
+</footer>
+
+<script src="/static/art.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
